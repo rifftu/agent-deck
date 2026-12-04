@@ -175,7 +175,7 @@ export function App({ ctx }: { ctx: DeckContext }) {
 
   return (
     <Box flexDirection="column" width={width}>
-      <Text>
+      <Text wrap="truncate-end">
         <Text bold>agent-deck</Text>
         <Text dimColor>
           {"  "}
@@ -185,7 +185,7 @@ export function App({ ctx }: { ctx: DeckContext }) {
       </Text>
       {shown.map((l, i) =>
         l.kind === "group" ? (
-          <Text key={`g${start + i}`} bold color="cyan">
+          <Text key={`g${start + i}`} bold color="cyan" wrap="truncate-end">
             {l.tag ?? "untagged"} <Text dimColor>({l.count})</Text>
           </Text>
         ) : (
@@ -199,7 +199,7 @@ export function App({ ctx }: { ctx: DeckContext }) {
       )}
       <Box marginTop={1}>
         {mode.kind !== "list" ? (
-          <Text>
+          <Text wrap="truncate-end">
             {prompt}
             {mode.text}
             <Text inverse> </Text>
