@@ -1,3 +1,4 @@
+import { homedir } from "node:os";
 import { Box, Text, useApp, useInput, useWindowSize } from "ink";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { forkParentOf, listAgents, modelInfoOf, modelTag, newAgent, removeAgent, stopAgent } from "./claude";
@@ -7,6 +8,10 @@ import { paneRequest } from "./pane";
 import { loadTags, saveTags } from "./store";
 import { buildGroups, displayName, inheritTags, isActive, resolveParents, type Row } from "./tree";
 import type { Agent, Tags } from "./types";
+
+// New agents start here, so it is shown under the title.
+const HOME = homedir();
+const CWD = process.cwd().startsWith(HOME) ? `~${process.cwd().slice(HOME.length)}` : process.cwd();
 
 type Mode = { kind: "list" } | { kind: "tag" | "new" | "filter"; text: string };
 
@@ -176,14 +181,14 @@ export function App({ ctx }: { ctx: DeckContext }) {
   });
 
   // Keep the selected row on screen.
-  const listHeight = Math.max(3, height - 4);
+  const listHeight = Math.max(3, height - 5); // title, cwd, blank, footer, spare
   const selLine = lines.findIndex((l) => l.kind === "row" && l.row.agent.sessionId === current?.sessionId);
   const start = Math.min(Math.max(0, selLine - Math.floor(listHeight / 2)), Math.max(0, lines.length - listHeight));
   const shown = lines.slice(start, start + listHeight);
 
 
   // Mouse: click selects a row, double-click opens it, wheel scrolls.
-  // Screen row 1 is the header, so row y shows shown[y - 2].
+  // Screen rows 1-2 are the title and cwd, so row y shows shown[y - 3].
   const view = useRef({ shown, open, move });
   view.current = { shown, open, move };
   const lastClick = useRef<{ id: string; at: number } | undefined>(undefined);
@@ -194,7 +199,7 @@ export function App({ ctx }: { ctx: DeckContext }) {
       if (e.button === 64) return v.move(-3);
       if (e.button === 65) return v.move(3);
       if (e.button !== 0) return;
-      const line = v.shown[e.y - 2];
+      const line = v.shown[e.y - 3];
       if (line?.kind !== "row") return;
       const a = line.row.agent;
       const now = Date.now();
@@ -231,6 +236,9 @@ export function App({ ctx }: { ctx: DeckContext }) {
             {filter ? ` · filter "${filter}"` : ""}
           </Text>
         </Text>
+      </Clip>
+      <Clip>
+        <Text dimColor>{CWD}</Text>
       </Clip>
       {shown.map((l, i) =>
         l.kind === "group" ? (

@@ -6,7 +6,7 @@ It sits on top of Claude Code: agents are still created, forked and run by
 
 ## Use
 
-Run `agent-deck` in a Ghostty split. The first time you open an agent, it
+Run `agent-deck` in a Ghostty split, from the folder new agents should start in (shown under the title). The first time you open an agent, it
 creates a second split next to it that runs `claude attach <id>`. Opening
 another agent swaps what that split shows; the agent you leave keeps running.
 
