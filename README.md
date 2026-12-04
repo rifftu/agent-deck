@@ -19,7 +19,11 @@ another agent swaps what that split shows; the agent you leave keeps running.
 | `t` | Set the tag (empty input = no tag) |
 | `/` | Filter by name or tag (`esc` clears) |
 | `a` | Toggle active agents only (finished parents stay as dimmed context) |
+| Click / double-click | Select / open (same as `⏎`) |
+| Mouse wheel | Scroll |
 | `q` | Quit |
+
+Mouse tracking is on while agent-deck runs, so hold `shift` to select text in its split.
 
 ## How it works
 

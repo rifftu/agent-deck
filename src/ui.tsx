@@ -2,6 +2,7 @@ import { Box, Text, useApp, useInput, useWindowSize } from "ink";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { forkParentOf, listAgents, newAgent } from "./claude";
 import { switchTo, type DeckContext } from "./deck";
+import { mouse, type MouseEvent } from "./mouse";
 import { paneRequest } from "./pane";
 import { loadTags, saveTags } from "./store";
 import { buildGroups, displayName, inheritTags, resolveParents, type Row } from "./tree";
@@ -164,6 +165,36 @@ export function App({ ctx }: { ctx: DeckContext }) {
   const start = Math.min(Math.max(0, selLine - Math.floor(listHeight / 2)), Math.max(0, lines.length - listHeight));
   const shown = lines.slice(start, start + listHeight);
 
+
+  // Mouse: click selects a row, double-click opens it, wheel scrolls.
+  // Screen row 1 is the header, so row y shows shown[y - 2].
+  const view = useRef({ shown, open, move });
+  view.current = { shown, open, move };
+  const lastClick = useRef<{ id: string; at: number } | undefined>(undefined);
+  useEffect(() => {
+    const onMouse = (e: MouseEvent) => {
+      if (!e.press) return;
+      const v = view.current;
+      if (e.button === 64) return v.move(-3);
+      if (e.button === 65) return v.move(3);
+      if (e.button !== 0) return;
+      const line = v.shown[e.y - 2];
+      if (line?.kind !== "row") return;
+      const a = line.row.agent;
+      const now = Date.now();
+      const prev = lastClick.current;
+      setSelected(a.sessionId);
+      if (prev && prev.id === a.sessionId && now - prev.at < 400) {
+        lastClick.current = undefined;
+        v.open(a, true);
+      } else {
+        lastClick.current = { id: a.sessionId, at: now };
+      }
+    };
+    mouse.on("mouse", onMouse);
+    return () => void mouse.off("mouse", onMouse);
+  }, []);
+
   const prompt =
     mode.kind === "tag"
       ? `tag for ${current ? displayName(current) : "?"} (empty = none): `
@@ -216,7 +247,7 @@ export function App({ ctx }: { ctx: DeckContext }) {
           </Clip>
         ) : (
           <Clip>
-            <Text dimColor>⏎ open · space preview · n new · t tag · / filter · a active · q quit</Text>
+            <Text dimColor>⏎/double-click open · space preview · n new · t tag · / filter · a active · q quit</Text>
           </Clip>
         )}
       </Box>

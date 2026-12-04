@@ -3,6 +3,7 @@ import { render } from "ink";
 import { claudeBin } from "./claude";
 import { focusedTerminalId } from "./ghostty";
 import { runPane } from "./pane";
+import { DISABLE, ENABLE, mouseStdin } from "./mouse";
 import { loadConfig } from "./store";
 import { App } from "./ui";
 
@@ -29,6 +30,9 @@ Tags:   ~/.config/agent-deck/tags.json`);
   const clearScreen = () => process.stdout.write("\x1b[2J\x1b[3J\x1b[H");
   clearScreen(); // start from an empty terminal
   process.stdout.on("resize", clearScreen);
-  const app = render(<App ctx={ctx} />, { exitOnCtrlC: true, alternateScreen: true });
+  const app = render(<App ctx={ctx} />, { exitOnCtrlC: true, alternateScreen: true, stdin: mouseStdin() });
+  process.stdout.write(ENABLE);
+  process.on("exit", () => process.stdout.write(DISABLE));
   await app.waitUntilExit();
+  process.exit(0);
 }
