@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { JOBS_DIR } from "./paths";
 import type { Agent } from "./types";
@@ -47,4 +47,86 @@ export async function newAgent(bin: string, args: string[], cwd: string, name?: 
   const id = out.match(/backgrounded · ([0-9a-f]{6,}) ·/)?.[1];
   if (!id) throw new Error(`could not read the new agent id from: ${out.split("\n")[0]}`);
   return id;
+}
+
+export type ModelInfo = { model?: string; effort?: string };
+
+type JobState = { linkScanPath?: string; respawnFlags?: string[] };
+function readJobState(id: string): JobState {
+  try {
+    return JSON.parse(readFileSync(join(JOBS_DIR, id, "state.json"), "utf8")) as JobState;
+  } catch {
+    return {};
+  }
+}
+
+const flag = (flags: string[] | undefined, name: string) => {
+  const i = flags?.indexOf(name) ?? -1;
+  return i >= 0 ? flags![i + 1] : undefined;
+};
+
+const TAIL_BYTES = 2 * 1024 * 1024;
+const modelCache = new Map<string, { size: number; mtimeMs: number; info: ModelInfo }>();
+
+/**
+ * The model and effort of an agent's latest main-thread model call, read from
+ * the tail of its transcript (an internal format), falling back to the flags
+ * it was launched with. Cached until the transcript changes.
+ */
+export function modelInfoOf(agent: Agent): ModelInfo {
+  const job = readJobState(agent.id);
+  const fallback: ModelInfo = { model: flag(job.respawnFlags, "--model"), effort: flag(job.respawnFlags, "--effort") };
+  const path = job.linkScanPath;
+  if (!path) return fallback;
+  let st;
+  try {
+    st = statSync(path);
+  } catch {
+    return fallback;
+  }
+  const hit = modelCache.get(agent.id);
+  if (hit && hit.size === st.size && hit.mtimeMs === st.mtimeMs) return hit.info;
+
+  let info: ModelInfo = fallback;
+  const fd = openSync(path, "r");
+  try {
+    const len = Math.min(st.size, TAIL_BYTES);
+    const buf = Buffer.alloc(len);
+    readSync(fd, buf, 0, len, st.size - len);
+    const lines = buf.toString("utf8").split("\n");
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const line = lines[i];
+      if (!line.includes('"type":"api-request"') || !line.includes('"querySource":"repl_main_thread')) continue;
+      try {
+        const r = JSON.parse(line);
+        info = {
+          model: r.params?.model ?? fallback.model,
+          effort: r.params?.output_config?.effort ?? fallback.effort,
+        };
+        break;
+      } catch {
+        // first line of the tail can be cut mid-record
+      }
+    }
+  } finally {
+    closeSync(fd);
+  }
+  modelCache.set(agent.id, { size: st.size, mtimeMs: st.mtimeMs, info });
+  return info;
+}
+
+const MODEL_LETTER: [string, string][] = [
+  ["fable", "F"],
+  ["opus", "O"],
+  ["sonnet", "S"],
+  ["haiku", "H"],
+];
+const EFFORT_CODE: Record<string, string> = { low: "L", medium: "M", high: "H", xhigh: "xH", max: "Mx", ultra: "U" };
+
+/** e.g. "[O-M]" for Opus at medium effort, "?" for a missing half, "" if both are unknown (e.g. a new agent). */
+export function modelTag({ model, effort }: ModelInfo): string {
+  if (!model && !effort) return "";
+  const m = MODEL_LETTER.find(([k]) => model?.toLowerCase().includes(k))?.[1] ?? "?";
+  const e = (effort && EFFORT_CODE[effort.toLowerCase()]) ?? "?";
+  return `[${m}-${e}]`;
 }

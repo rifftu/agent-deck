@@ -1,6 +1,6 @@
 import { Box, Text, useApp, useInput, useWindowSize } from "ink";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { forkParentOf, listAgents, newAgent } from "./claude";
+import { forkParentOf, listAgents, modelInfoOf, modelTag, newAgent } from "./claude";
 import { switchTo, type DeckContext } from "./deck";
 import { mouse, type MouseEvent } from "./mouse";
 import { paneRequest } from "./pane";
@@ -59,6 +59,8 @@ export function App({ ctx }: { ctx: DeckContext }) {
   }, [refresh, ctx.config.pollMs]);
 
   const parents = useMemo(() => resolveParents(agents, forkParentOf), [agents]);
+  // Re-read on each poll; unchanged transcripts are served from cache.
+  const modelTags = useMemo(() => new Map(agents.map((a) => [a.sessionId, modelTag(modelInfoOf(a))])), [agents]);
 
   // Forks pick up their parent's tag the first time they are seen.
   useEffect(() => {
@@ -229,6 +231,7 @@ export function App({ ctx }: { ctx: DeckContext }) {
             row={l.row}
             selected={l.row.agent.sessionId === current?.sessionId}
             attached={l.row.agent.id === attached}
+            modelTag={modelTags.get(l.row.agent.sessionId) ?? ""}
           />
         ),
       )}
@@ -255,14 +258,25 @@ export function App({ ctx }: { ctx: DeckContext }) {
   );
 }
 
-function RowLine({ row, selected, attached }: { row: Row; selected: boolean; attached: boolean }) {
+function RowLine({
+  row,
+  selected,
+  attached,
+  modelTag,
+}: {
+  row: Row;
+  selected: boolean;
+  attached: boolean;
+  modelTag: string;
+}) {
   const a = row.agent;
   const [icon, color] = ICON[a.state] ?? ["?", "white"];
   const detail = a.waitingFor ?? (a.state === "working" ? a.status : undefined);
   return (
     <Clip>
       <Text inverse={selected} dimColor={row.context && !selected}>
-        {attached ? "▶ " : "  "}
+        <Text dimColor={!selected}>{modelTag.padEnd(6)}</Text>
+      {attached ? "▶ " : "  "}
         {"  ".repeat(row.depth)}
         <Text color={color}>{icon}</Text> {row.label}
         {row.parentElsewhere ? <Text dimColor> ⑂ from {row.parentElsewhere}</Text> : null}

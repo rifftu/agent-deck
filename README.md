@@ -41,6 +41,14 @@ Mouse tracking is on while agent-deck runs, so hold `shift` to select text in it
   (1.3+) creates and focuses the split by its terminal ID, so other splits are
   never touched.
 
+## Model tag
+
+Each row starts with `[model-effort]`: `F/O/S/H` for Fable, Opus, Sonnet,
+Haiku, and `L/M/H/xH/Mx/U` for low, medium, high, xhigh, max, ultra. It comes
+from the agent's latest main-thread `api-request` record in its transcript (an
+internal format), so `/model` and `/effort` changes show up; the launch flags
+are the fallback. A new agent that hasn't called the model yet shows nothing.
+
 ## Config
 
 `~/.config/agent-deck/config.json` (all optional):

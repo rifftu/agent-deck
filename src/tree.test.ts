@@ -110,3 +110,15 @@ describe("buildGroups", () => {
     expect(g.rows.map((r) => r.agent.sessionId)).toEqual(["a", "c", "b"]);
   });
 });
+
+import { modelTag } from "./claude";
+describe("modelTag", () => {
+  test("maps model ids and effort levels", () => {
+    expect(modelTag({ model: "claude-opus-5-5", effort: "medium" })).toBe("[O-M]");
+    expect(modelTag({ model: "claude-fable-5-2", effort: "xhigh" })).toBe("[F-xH]");
+    expect(modelTag({ model: "sonnet", effort: "max" })).toBe("[S-Mx]");
+    expect(modelTag({ model: "claude-haiku-5-5", effort: "ultra" })).toBe("[H-U]");
+    expect(modelTag({ model: "claude-opus-5-5" })).toBe("[O-?]");
+    expect(modelTag({})).toBe("");
+  });
+});
