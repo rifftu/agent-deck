@@ -29,7 +29,7 @@ type Line = { kind: "group"; tag: string | null; count: number } | { kind: "row"
 
 export function App({ ctx }: { ctx: DeckContext }) {
   const { exit } = useApp();
-  const { rows: height, columns: width } = useWindowSize();
+  const { rows: height } = useWindowSize();
   const [agents, setAgents] = useState<Agent[]>([]);
   const [tags, setTags] = useState<Tags>(loadTags);
   const [selected, setSelected] = useState<string | undefined>();
@@ -174,7 +174,7 @@ export function App({ ctx }: { ctx: DeckContext }) {
           : "";
 
   return (
-    <Box flexDirection="column" width={width}>
+    <Box flexDirection="column" width="100%">
       <Clip>
         <Text>
           <Text bold>agent-deck</Text>
@@ -246,11 +246,15 @@ function RowLine({ row, selected, attached }: { row: Row; selected: boolean; att
   );
 }
 
-/** One terminal line: content is laid out wide and anything past the window edge is cut off (no wrap, no ellipsis). */
+/**
+ * One terminal line: content is laid out wide and anything past the window
+ * edge is cut off (no wrap, no ellipsis). Width is "100%" rather than a
+ * number from React state, because Ink redraws on resize before React
+ * re-renders, and a stale numeric width would make lines wrap.
+ */
 function Clip({ children }: { children: React.ReactNode }) {
-  const { columns } = useWindowSize();
   return (
-    <Box width={columns} overflowX="hidden">
+    <Box width="100%" overflowX="hidden">
       <Box width={1000} flexShrink={0}>
         {children}
       </Box>
