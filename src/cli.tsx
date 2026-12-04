@@ -26,7 +26,9 @@ Tags:   ~/.config/agent-deck/tags.json`);
   // Ink erases its last frame by line count, which goes wrong once the terminal
   // reflows lines on resize. Use the alternate screen and repaint from a clean
   // screen on every resize. (Registered before render() so it runs first.)
-  process.stdout.on("resize", () => process.stdout.write("\x1b[2J\x1b[3J\x1b[H"));
+  const clearScreen = () => process.stdout.write("\x1b[2J\x1b[3J\x1b[H");
+  clearScreen(); // start from an empty terminal
+  process.stdout.on("resize", clearScreen);
   const app = render(<App ctx={ctx} />, { exitOnCtrlC: true, alternateScreen: true });
   await app.waitUntilExit();
 }
