@@ -274,9 +274,13 @@ function RowLine({
   const detail = a.waitingFor ?? (a.state === "working" ? a.status : undefined);
   return (
     <Clip>
-      <Text inverse={selected} dimColor={row.context && !selected}>
+      <Text
+        inverse={selected}
+        backgroundColor={attached && !selected ? "blue" : undefined}
+        color={attached && !selected ? "whiteBright" : undefined}
+        dimColor={row.context && !selected && !attached}
+      >
         <Text dimColor={!selected}>{modelTag.padEnd(6)}</Text>
-      {attached ? "▶ " : "  "}
         {"  ".repeat(row.depth)}
         <Text color={color}>{icon}</Text> {row.label}
         {row.parentElsewhere ? <Text dimColor> ⑂ from {row.parentElsewhere}</Text> : null}

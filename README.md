@@ -13,7 +13,7 @@ another agent swaps what that split shows; the agent you leave keeps running.
 | Key | Action |
 |---|---|
 | `↑/↓` `j/k` `g/G` | Move |
-| `⏎` | Open the agent in the Claude split and focus it |
+| `⏎` | Open the agent in the Claude split and focus it (the open agent has a blue background) |
 | `space` | Open it there but keep focus in the list |
 | `n` | New background agent with no first prompt (optional name) |
 | `t` | Set the tag (empty input = no tag) |
