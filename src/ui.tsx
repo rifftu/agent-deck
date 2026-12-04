@@ -1,0 +1,239 @@
+import { Box, Text, useApp, useInput, useWindowSize } from "ink";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { forkParentOf, listAgents, newAgent } from "./claude";
+import { switchTo, type DeckContext } from "./deck";
+import { paneRequest } from "./pane";
+import { loadTags, saveTags } from "./store";
+import { buildGroups, displayName, inheritTags, resolveParents, type Row } from "./tree";
+import type { Agent, Tags } from "./types";
+
+type Mode = { kind: "list" } | { kind: "tag" | "new" | "filter"; text: string };
+
+const ICON: Record<string, [string, string]> = {
+  working: ["●", "yellow"],
+  blocked: ["◐", "magenta"],
+  done: ["✓", "green"],
+  failed: ["✗", "red"],
+  stopped: ["■", "gray"],
+};
+
+function ago(ms: number): string {
+  const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.round(s / 60)}m`;
+  if (s < 86400) return `${Math.round(s / 3600)}h`;
+  return `${Math.round(s / 86400)}d`;
+}
+
+type Line = { kind: "group"; tag: string | null; count: number } | { kind: "row"; row: Row };
+
+export function App({ ctx }: { ctx: DeckContext }) {
+  const { exit } = useApp();
+  const { rows: height, columns: width } = useWindowSize();
+  const [agents, setAgents] = useState<Agent[]>([]);
+  const [tags, setTags] = useState<Tags>(loadTags);
+  const [selected, setSelected] = useState<string | undefined>();
+  const [attached, setAttached] = useState<string | undefined>();
+  const [mode, setMode] = useState<Mode>({ kind: "list" });
+  const [activeOnly, setActiveOnly] = useState(false);
+  const [filter, setFilter] = useState("");
+  const [message, setMessage] = useState<string>("");
+  const busy = useRef(false);
+
+  const refresh = useCallback(async () => {
+    try {
+      setAgents(await listAgents(ctx.claude));
+    } catch (e) {
+      setMessage(String((e as Error).message));
+    }
+  }, [ctx.claude]);
+
+  useEffect(() => {
+    refresh();
+    paneRequest({ ping: true })
+      .then((r) => setAttached(r.split(" ")[1] || undefined))
+      .catch(() => {});
+    const t = setInterval(refresh, ctx.config.pollMs);
+    return () => clearInterval(t);
+  }, [refresh, ctx.config.pollMs]);
+
+  const parents = useMemo(() => resolveParents(agents, forkParentOf), [agents]);
+
+  // Forks pick up their parent's tag the first time they are seen.
+  useEffect(() => {
+    const next = inheritTags(agents, parents, tags);
+    if (next) {
+      saveTags(next);
+      setTags(next);
+    }
+  }, [agents, parents, tags]);
+
+  const groups = useMemo(
+    () => buildGroups(agents, parents, tags, { activeOnly, filter }),
+    [agents, parents, tags, activeOnly, filter],
+  );
+
+  const lines: Line[] = useMemo(
+    () =>
+      groups.flatMap((g) => [
+        { kind: "group" as const, tag: g.tag, count: g.rows.length },
+        ...g.rows.map((row) => ({ kind: "row" as const, row })),
+      ]),
+    [groups],
+  );
+  const rowLines = lines.filter((l): l is Extract<Line, { kind: "row" }> => l.kind === "row");
+  const selIndex = Math.max(
+    0,
+    rowLines.findIndex((l) => l.row.agent.sessionId === selected),
+  );
+  const current = rowLines[selIndex]?.row.agent;
+
+  const move = (delta: number) => {
+    const next = rowLines[Math.min(rowLines.length - 1, Math.max(0, selIndex + delta))];
+    if (next) setSelected(next.row.agent.sessionId);
+  };
+
+  const act = async (label: string, fn: () => Promise<void>) => {
+    if (busy.current) return;
+    busy.current = true;
+    setMessage(`${label}…`);
+    try {
+      await fn();
+      setMessage("");
+    } catch (e) {
+      setMessage(`${label} failed: ${(e as Error).message}`);
+    } finally {
+      busy.current = false;
+    }
+  };
+
+  const open = (a: Agent, focusPane: boolean) =>
+    act(`opening ${displayName(a)}`, async () => {
+      if (a.kind !== "background") throw new Error("only background agents can be attached");
+      await switchTo(ctx, a.id, focusPane);
+      setAttached(a.id);
+    });
+
+  const setTag = (a: Agent, text: string) => {
+    const next = { ...tags, [a.sessionId]: text.trim() || null };
+    saveTags(next);
+    setTags(next);
+  };
+
+  const create = (name: string) =>
+    act("starting agent", async () => {
+      const id = await newAgent(ctx.claude, ctx.config.claudeArgs, process.cwd(), name.trim() || undefined);
+      await refresh();
+      await switchTo(ctx, id, true);
+      setAttached(id);
+    });
+
+  useInput((input, key) => {
+    if (mode.kind !== "list") {
+      if (key.escape) return setMode({ kind: "list" });
+      if (key.return) {
+        if (mode.kind === "tag" && current) setTag(current, mode.text);
+        if (mode.kind === "new") create(mode.text);
+        if (mode.kind === "filter") setFilter(mode.text);
+        return setMode({ kind: "list" });
+      }
+      if (key.backspace || key.delete) return setMode({ ...mode, text: mode.text.slice(0, -1) });
+      if (input && !key.ctrl && !key.meta) setMode({ ...mode, text: mode.text + input });
+      return;
+    }
+    if (input === "q") return exit();
+    if (key.downArrow || input === "j") return move(1);
+    if (key.upArrow || input === "k") return move(-1);
+    if (key.pageDown) return move(10);
+    if (key.pageUp) return move(-10);
+    if (input === "g") return move(-Infinity);
+    if (input === "G") return move(Infinity);
+    if (key.return && current) return open(current, true);
+    if (input === " " && current) return open(current, false);
+    if (input === "n") return setMode({ kind: "new", text: "" });
+    if (input === "t" && current) return setMode({ kind: "tag", text: tags[current.sessionId] ?? "" });
+    if (input === "/") return setMode({ kind: "filter", text: filter });
+    if (key.escape && filter) return setFilter("");
+    if (input === "a") return setActiveOnly((v) => !v);
+    if (input === "r") return void refresh();
+  });
+
+  // Keep the selected row on screen.
+  const listHeight = Math.max(3, height - 4);
+  const selLine = lines.findIndex((l) => l.kind === "row" && l.row.agent.sessionId === current?.sessionId);
+  const start = Math.min(Math.max(0, selLine - Math.floor(listHeight / 2)), Math.max(0, lines.length - listHeight));
+  const shown = lines.slice(start, start + listHeight);
+
+  const prompt =
+    mode.kind === "tag"
+      ? `tag for ${current ? displayName(current) : "?"} (empty = none): `
+      : mode.kind === "new"
+        ? "new agent name (optional): "
+        : mode.kind === "filter"
+          ? "filter: "
+          : "";
+
+  return (
+    <Box flexDirection="column" width={width}>
+      <Text>
+        <Text bold>agent-deck</Text>
+        <Text dimColor>
+          {"  "}
+          {agents.length} agents{activeOnly ? " · active only" : ""}
+          {filter ? ` · filter "${filter}"` : ""}
+        </Text>
+      </Text>
+      {shown.map((l, i) =>
+        l.kind === "group" ? (
+          <Text key={`g${start + i}`} bold color="cyan">
+            {l.tag ?? "untagged"} <Text dimColor>({l.count})</Text>
+          </Text>
+        ) : (
+          <RowLine
+            key={l.row.agent.sessionId}
+            row={l.row}
+            selected={l.row.agent.sessionId === current?.sessionId}
+            attached={l.row.agent.id === attached}
+          />
+        ),
+      )}
+      <Box marginTop={1}>
+        {mode.kind !== "list" ? (
+          <Text>
+            {prompt}
+            {mode.text}
+            <Text inverse> </Text>
+          </Text>
+        ) : message ? (
+          <Text color="yellow" wrap="truncate-end">
+            {message}
+          </Text>
+        ) : (
+          <Text dimColor wrap="truncate-end">
+            ⏎ open · space preview · n new · t tag · / filter · a active · q quit
+          </Text>
+        )}
+      </Box>
+    </Box>
+  );
+}
+
+function RowLine({ row, selected, attached }: { row: Row; selected: boolean; attached: boolean }) {
+  const a = row.agent;
+  const [icon, color] = ICON[a.state] ?? ["?", "white"];
+  const detail = a.waitingFor ?? (a.state === "working" ? a.status : undefined);
+  return (
+    <Text inverse={selected} dimColor={row.context && !selected} wrap="truncate-end">
+      {attached ? "▶ " : "  "}
+      {"  ".repeat(row.depth)}
+      <Text color={color}>{icon}</Text> {row.label}
+      {row.parentElsewhere ? <Text dimColor> ⑂ from {row.parentElsewhere}</Text> : null}
+      <Text dimColor>
+        {"  "}
+        {ago(a.startedAt)}
+        {a.kind !== "background" ? ` · ${a.kind}` : ""}
+        {detail ? ` · ${detail}` : ""}
+      </Text>
+    </Text>
+  );
+}

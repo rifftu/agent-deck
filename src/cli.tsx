@@ -1,0 +1,28 @@
+#!/usr/bin/env bun
+import { render } from "ink";
+import { claudeBin } from "./claude";
+import { focusedTerminalId } from "./ghostty";
+import { runPane } from "./pane";
+import { loadConfig } from "./store";
+import { App } from "./ui";
+
+const args = process.argv.slice(2);
+
+if (args[0] === "pane") {
+  const i = args.indexOf("--claude");
+  await runPane(i >= 0 && args[i + 1] ? args[i + 1] : claudeBin());
+} else if (args[0] === "-h" || args[0] === "--help") {
+  console.log(`agent-deck: a tree view and switcher for Claude Code background agents.
+
+Run it in a Ghostty split. Selecting an agent opens it in a second split
+(created on first use) running \`claude attach <id>\`.
+
+Config: ~/.config/agent-deck/config.json  (claudeArgs, splitDirection, pollMs)
+Tags:   ~/.config/agent-deck/tags.json`);
+} else {
+  // The terminal that just ran this command is the focused one.
+  const managerTerminalId = process.env.TERM_PROGRAM === "ghostty" ? await focusedTerminalId().catch(() => undefined) : undefined;
+  const ctx = { claude: claudeBin(), config: loadConfig(), managerTerminalId };
+  const app = render(<App ctx={ctx} />, { exitOnCtrlC: true });
+  await app.waitUntilExit();
+}
