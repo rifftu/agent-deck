@@ -130,3 +130,17 @@ export function modelTag({ model, effort }: ModelInfo): string {
   const e = (effort && EFFORT_CODE[effort.toLowerCase()]) ?? "?";
   return `[${m}-${e}]`;
 }
+
+/** `claude stop`: ends the agent's process; its conversation is kept. */
+export async function stopAgent(bin: string, id: string): Promise<string> {
+  return (await run([bin, "stop", id])).trim().split("\n")[0] || `stopped ${id}`;
+}
+
+/**
+ * `claude rm`: takes the agent off the list and deletes its worktree if that's
+ * safe. The conversation is kept (`claude --resume` still lists it). Never
+ * passes the force flags, so unpushed work makes it refuse.
+ */
+export async function removeAgent(bin: string, id: string): Promise<string> {
+  return (await run([bin, "rm", id])).trim().split("\n")[0] || `removed ${id}`;
+}

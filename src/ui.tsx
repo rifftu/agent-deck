@@ -1,11 +1,11 @@
 import { Box, Text, useApp, useInput, useWindowSize } from "ink";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { forkParentOf, listAgents, modelInfoOf, modelTag, newAgent } from "./claude";
+import { forkParentOf, listAgents, modelInfoOf, modelTag, newAgent, removeAgent, stopAgent } from "./claude";
 import { switchTo, type DeckContext } from "./deck";
 import { mouse, type MouseEvent } from "./mouse";
 import { paneRequest } from "./pane";
 import { loadTags, saveTags } from "./store";
-import { buildGroups, displayName, inheritTags, resolveParents, type Row } from "./tree";
+import { buildGroups, displayName, inheritTags, isActive, resolveParents, type Row } from "./tree";
 import type { Agent, Tags } from "./types";
 
 type Mode = { kind: "list" } | { kind: "tag" | "new" | "filter"; text: string };
@@ -96,13 +96,13 @@ export function App({ ctx }: { ctx: DeckContext }) {
     if (next) setSelected(next.row.agent.sessionId);
   };
 
-  const act = async (label: string, fn: () => Promise<void>) => {
+  /** Run one action at a time; its returned string (if any) stays in the status line. */
+  const act = async (label: string, fn: () => Promise<string | void>) => {
     if (busy.current) return;
     busy.current = true;
     setMessage(`${label}…`);
     try {
-      await fn();
-      setMessage("");
+      setMessage((await fn()) ?? "");
     } catch (e) {
       setMessage(`${label} failed: ${(e as Error).message}`);
     } finally {
@@ -116,6 +116,19 @@ export function App({ ctx }: { ctx: DeckContext }) {
       await switchTo(ctx, a.id, focusPane);
       setAttached(a.id);
     });
+
+  // Like ctrl-x in `claude agents`: a running agent is stopped, a stopped or
+  // finished one is removed from the list. The conversation is kept either way.
+  const kill = (a: Agent) => {
+    if (a.kind !== "background") return setMessage("only background agents can be stopped or removed");
+    const stopping = isActive(a);
+    return act(`${stopping ? "stopping" : "removing"} ${displayName(a)}`, async () => {
+      const out = stopping ? await stopAgent(ctx.claude, a.id) : await removeAgent(ctx.claude, a.id);
+      await refresh();
+      if (a.id === attached && !stopping) setAttached(undefined);
+      return stopping ? `${out} · press delete again to remove it from the list` : out;
+    });
+  };
 
   const setTag = (a: Agent, text: string) => {
     const next = { ...tags, [a.sessionId]: text.trim() || null };
@@ -157,6 +170,7 @@ export function App({ ctx }: { ctx: DeckContext }) {
     if (input === "t" && current) return setMode({ kind: "tag", text: tags[current.sessionId] ?? "" });
     if (input === "/") return setMode({ kind: "filter", text: filter });
     if (key.escape && filter) return setFilter("");
+    if ((key.backspace || key.delete || (key.ctrl && input === "x")) && current) return void kill(current);
     if (input === "a") return setActiveOnly((v) => !v);
     if (input === "r") return void refresh();
   });
@@ -250,7 +264,7 @@ export function App({ ctx }: { ctx: DeckContext }) {
           </Clip>
         ) : (
           <Clip>
-            <Text dimColor>⏎/double-click open · space preview · n new · t tag · / filter · a active · q quit</Text>
+            <Text dimColor>⏎/double-click open · space preview · n new · ⌫ stop/remove · t tag · / filter · a active · q quit</Text>
           </Clip>
         )}
       </Box>

@@ -16,6 +16,7 @@ another agent swaps what that split shows; the agent you leave keeps running.
 | `⏎` | Open the agent in the Claude split and focus it (the open agent has a blue background) |
 | `space` | Open it there but keep focus in the list |
 | `n` | New background agent with no first prompt (optional name) |
+| `delete` / `ctrl-x` | Stop a running agent; press again to remove it from the list (`claude stop`, then `claude rm`). The conversation is kept: `claude --resume` still lists it. `rm` refuses if the agent's worktree has unpushed work |
 | `t` | Set the tag (empty input = no tag) |
 | `/` | Filter by name or tag (`esc` clears) |
 | `a` | Toggle active agents only (finished parents stay as dimmed context) |
