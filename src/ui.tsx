@@ -1,5 +1,5 @@
 import { Box, Text, useApp, useInput, useWindowSize } from "ink";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { forkParentOf, listAgents, newAgent } from "./claude";
 import { switchTo, type DeckContext } from "./deck";
 import { paneRequest } from "./pane";
@@ -175,19 +175,23 @@ export function App({ ctx }: { ctx: DeckContext }) {
 
   return (
     <Box flexDirection="column" width={width}>
-      <Text wrap="truncate-end">
-        <Text bold>agent-deck</Text>
-        <Text dimColor>
-          {"  "}
-          {agents.length} agents{activeOnly ? " · active only" : ""}
-          {filter ? ` · filter "${filter}"` : ""}
+      <Clip>
+        <Text>
+          <Text bold>agent-deck</Text>
+          <Text dimColor>
+            {"  "}
+            {agents.length} agents{activeOnly ? " · active only" : ""}
+            {filter ? ` · filter "${filter}"` : ""}
+          </Text>
         </Text>
-      </Text>
+      </Clip>
       {shown.map((l, i) =>
         l.kind === "group" ? (
-          <Text key={`g${start + i}`} bold color="cyan" wrap="truncate-end">
-            {l.tag ?? "untagged"} <Text dimColor>({l.count})</Text>
-          </Text>
+          <Clip key={`g${start + i}`}>
+            <Text bold color="cyan">
+              {l.tag ?? "untagged"} <Text dimColor>({l.count})</Text>
+            </Text>
+          </Clip>
         ) : (
           <RowLine
             key={l.row.agent.sessionId}
@@ -199,19 +203,21 @@ export function App({ ctx }: { ctx: DeckContext }) {
       )}
       <Box marginTop={1}>
         {mode.kind !== "list" ? (
-          <Text wrap="truncate-end">
-            {prompt}
-            {mode.text}
-            <Text inverse> </Text>
-          </Text>
+          <Clip>
+            <Text>
+              {prompt}
+              {mode.text}
+              <Text inverse> </Text>
+            </Text>
+          </Clip>
         ) : message ? (
-          <Text color="yellow" wrap="truncate-end">
-            {message}
-          </Text>
+          <Clip>
+            <Text color="yellow">{message}</Text>
+          </Clip>
         ) : (
-          <Text dimColor wrap="truncate-end">
-            ⏎ open · space preview · n new · t tag · / filter · a active · q quit
-          </Text>
+          <Clip>
+            <Text dimColor>⏎ open · space preview · n new · t tag · / filter · a active · q quit</Text>
+          </Clip>
         )}
       </Box>
     </Box>
@@ -223,17 +229,31 @@ function RowLine({ row, selected, attached }: { row: Row; selected: boolean; att
   const [icon, color] = ICON[a.state] ?? ["?", "white"];
   const detail = a.waitingFor ?? (a.state === "working" ? a.status : undefined);
   return (
-    <Text inverse={selected} dimColor={row.context && !selected} wrap="truncate-end">
-      {attached ? "▶ " : "  "}
-      {"  ".repeat(row.depth)}
-      <Text color={color}>{icon}</Text> {row.label}
-      {row.parentElsewhere ? <Text dimColor> ⑂ from {row.parentElsewhere}</Text> : null}
-      <Text dimColor>
-        {"  "}
-        {ago(a.startedAt)}
-        {a.kind !== "background" ? ` · ${a.kind}` : ""}
-        {detail ? ` · ${detail}` : ""}
+    <Clip>
+      <Text inverse={selected} dimColor={row.context && !selected}>
+        {attached ? "▶ " : "  "}
+        {"  ".repeat(row.depth)}
+        <Text color={color}>{icon}</Text> {row.label}
+        {row.parentElsewhere ? <Text dimColor> ⑂ from {row.parentElsewhere}</Text> : null}
+        <Text dimColor>
+          {"  "}
+          {ago(a.startedAt)}
+          {a.kind !== "background" ? ` · ${a.kind}` : ""}
+          {detail ? ` · ${detail}` : ""}
+        </Text>
       </Text>
-    </Text>
+    </Clip>
+  );
+}
+
+/** One terminal line: content is laid out wide and anything past the window edge is cut off (no wrap, no ellipsis). */
+function Clip({ children }: { children: React.ReactNode }) {
+  const { columns } = useWindowSize();
+  return (
+    <Box width={columns} overflowX="hidden">
+      <Box width={1000} flexShrink={0}>
+        {children}
+      </Box>
+    </Box>
   );
 }
