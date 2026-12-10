@@ -303,7 +303,7 @@ function RowLine({
         dimColor={row.context && !selected && !attached}
       >
         <Text dimColor={!selected}>{modelTag.padEnd(6)}</Text>
-        {"  ".repeat(row.depth)}
+        <Text dimColor={!selected}>{row.guide}</Text>
         <Text color={color}>{icon}</Text> {row.label}
         {row.parentElsewhere ? <Text dimColor> ⑂ from {row.parentElsewhere}</Text> : null}
         <Text dimColor>

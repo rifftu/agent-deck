@@ -82,6 +82,8 @@ export function inheritTags(agents: Agent[], parents: Map<string, string>, tags:
 export type Row = {
   agent: Agent;
   depth: number;
+  /** Tree connectors before the row, e.g. "│ └─ " (empty for roots). */
+  guide: string;
   label: string;
   /** Set when the parent exists but sits in another tag group. */
   parentElsewhere?: string;
@@ -147,22 +149,29 @@ export function buildGroups(agents: Agent[], parents: Map<string, string>, tags:
     roots.forEach(walk);
 
     const rows: Row[] = [];
-    const emit = (a: Agent, depth: number) => {
-      if (!visible.get(a.sessionId)) return;
+    // `trail` has one entry per ancestor below the root: true if that ancestor
+    // was the last visible child of its parent (so no "│" continues past it).
+    const emit = (a: Agent, depth: number, trail: boolean[], isLast: boolean) => {
       const parent = bySession.get(parents.get(a.sessionId) ?? "");
       const sameGroup = parent !== undefined && inGroup.has(parent.sessionId);
       rows.push({
         agent: a,
         depth,
+        guide: depth === 0 ? "" : `${trail.map((last) => (last ? "  " : "│ ")).join("")}${isLast ? "└─" : "├─"} `,
         label: forkLabel(a, sameGroup ? parent : undefined),
         parentElsewhere: parent && !sameGroup ? displayName(parent) : undefined,
         context: !matches(a),
       });
-      [...(children.get(a.sessionId) ?? [])]
-        .sort((x, y) => x.startedAt - y.startedAt)
-        .forEach((c) => emit(c, depth + 1));
+      const kids = (children.get(a.sessionId) ?? [])
+        .filter((c) => visible.get(c.sessionId))
+        .sort((x, y) => x.startedAt - y.startedAt);
+      const childTrail = depth === 0 ? [] : [...trail, isLast];
+      kids.forEach((c, i) => emit(c, depth + 1, childTrail, i === kids.length - 1));
     };
-    roots.sort((x, y) => latest.get(y.sessionId)! - latest.get(x.sessionId)!).forEach((r) => emit(r, 0));
+    roots
+      .filter((r) => visible.get(r.sessionId))
+      .sort((x, y) => latest.get(y.sessionId)! - latest.get(x.sessionId)!)
+      .forEach((r) => emit(r, 0, [], true));
     if (rows.length) groups.push({ tag, rows });
   }
 

@@ -122,3 +122,16 @@ describe("modelTag", () => {
     expect(modelTag({})).toBe("");
   });
 });
+
+describe("tree guides", () => {
+  test("draw ├─ └─ │ connectors from visible siblings", () => {
+    const r = agent("r", "main", "done", 1);
+    const a = agent("a", "main ⑂ a", "done", 2);
+    const a1 = agent("a1", "main ⑂ a ⑂ x", "done", 3);
+    const b = agent("b", "main ⑂ b", "done", 4);
+    const b1 = agent("b1", "main ⑂ b ⑂ y", "done", 5);
+    const all = [r, a, a1, b, b1];
+    const [g] = buildGroups(all, resolveParents(all, () => undefined), {}, opts);
+    expect(g.rows.map((row) => row.guide)).toEqual(["", "├─ ", "│ └─ ", "└─ ", "  └─ "]);
+  });
+});
