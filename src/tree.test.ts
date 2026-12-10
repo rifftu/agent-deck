@@ -132,6 +132,6 @@ describe("tree guides", () => {
     const b1 = agent("b1", "main ⑂ b ⑂ y", "done", 5);
     const all = [r, a, a1, b, b1];
     const [g] = buildGroups(all, resolveParents(all, () => undefined), {}, opts);
-    expect(g.rows.map((row) => row.guide)).toEqual(["", "├─ ", "│ └─ ", "└─ ", "  └─ "]);
+    expect(g.rows.map((row) => row.guide)).toEqual(["", "├─", "│ └─", "└─", "  └─"]);
   });
 });
