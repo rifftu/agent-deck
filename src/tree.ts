@@ -82,7 +82,7 @@ export function inheritTags(agents: Agent[], parents: Map<string, string>, tags:
 export type Row = {
   agent: Agent;
   depth: number;
-  /** Tree connectors before the row, e.g. "│ └─" (empty for roots). */
+  /** Tree connectors before the row, e.g. "│ └ " (empty for roots). */
   guide: string;
   label: string;
   /** Set when the parent exists but sits in another tag group. */
@@ -157,7 +157,7 @@ export function buildGroups(agents: Agent[], parents: Map<string, string>, tags:
       rows.push({
         agent: a,
         depth,
-        guide: depth === 0 ? "" : `${trail.map((last) => (last ? "  " : "│ ")).join("")}${isLast ? "└─" : "├─"}`,
+        guide: depth === 0 ? "" : `${trail.map((last) => (last ? "  " : "│ ")).join("")}${isLast ? "└ " : "├ "}`,
         label: forkLabel(a, sameGroup ? parent : undefined),
         parentElsewhere: parent && !sameGroup ? displayName(parent) : undefined,
         context: !matches(a),
